@@ -609,3 +609,202 @@ td:first-child {
     }
 
 }
+
+/* =========================================
+   PHASE 3 - ENHANCED FILTERS
+========================================= */
+
+.controls-panel-expanded {
+    align-items: flex-end;
+    flex-wrap: wrap;
+}
+
+.search-control {
+    flex: 1;
+    min-width: 260px;
+}
+
+.search-input-group {
+    display: flex;
+    gap: 8px;
+}
+
+.search-input-group input {
+    width: 100%;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 13px;
+    outline: none;
+}
+
+.search-input-group input:focus {
+    border-color: var(--primary);
+}
+
+
+/* =========================================
+   PHASE 3 - API ACTIONS
+========================================= */
+
+.api-actions-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 22px;
+    box-shadow: var(--shadow);
+}
+
+.api-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.action-button {
+    background: var(--primary);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 11px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.action-button:hover {
+    background: var(--primary-dark);
+    transform: translateY(-1px);
+}
+
+.action-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.action-button-green {
+    background: #15803d;
+}
+
+.action-button-green:hover {
+    background: #166534;
+}
+
+.action-button-purple {
+    background: #7c3aed;
+}
+
+.action-button-purple:hover {
+    background: #6d28d9;
+}
+
+
+/* =========================================
+   PHASE 3 - RECIPE TOOLBAR
+========================================= */
+
+.recipe-toolbar {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 20px;
+}
+
+.recipe-results-info {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.page-size-control select {
+    min-width: 90px;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: white;
+}
+
+
+/* =========================================
+   PHASE 3 - PAGINATION
+========================================= */
+
+.pagination-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 24px;
+}
+
+.page-numbers {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+}
+
+.pagination-button {
+    min-width: 38px;
+    padding: 9px 12px;
+    background: white;
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.pagination-button:hover:not(:disabled) {
+    background: var(--primary-light);
+    border-color: var(--primary);
+}
+
+.pagination-button.active {
+    background: var(--primary);
+    color: white;
+    border-color: var(--primary);
+}
+
+.pagination-button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+
+/* =========================================
+   PHASE 3 - RESPONSIVE CONTROLS
+========================================= */
+
+@media (max-width: 650px) {
+
+    .search-control {
+        width: 100%;
+    }
+
+    .search-input-group {
+        width: 100%;
+    }
+
+    .api-actions {
+        flex-direction: column;
+    }
+
+    .api-actions button {
+        width: 100%;
+    }
+
+    .recipe-toolbar {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .pagination-container {
+        gap: 5px;
+    }
+
+}

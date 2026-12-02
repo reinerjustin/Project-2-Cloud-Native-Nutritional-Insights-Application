@@ -195,36 +195,76 @@
 
 
         <!-- =====================================
-             FILTER CONTROLS
+             FILTERS AND DATA INTERACTION
         ====================================== -->
 
-        <section class="controls-panel">
+        <section class="controls-panel controls-panel-expanded">
+
+            <div class="filter-control search-control">
+
+                <label for="recipeSearch">Search Recipes</label>
+
+                <div class="search-input-group">
+                    <input
+                        type="search"
+                        id="recipeSearch"
+                        placeholder="Search recipes or cuisine..."
+                        maxlength="100"
+                    >
+
+                    <button id="recipeSearchButton" class="action-button">
+                        Search
+                    </button>
+                </div>
+
+            </div>
 
             <div class="filter-control">
 
-                <label for="dietFilter">
-                    Filter by Diet Type
-                </label>
+                <label for="dietFilter">Filter by Diet Type</label>
 
                 <select id="dietFilter">
-
-                    <option value="all">
-                        All Diet Types
-                    </option>
-
+                    <option value="all">All Diet Types</option>
                 </select>
 
             </div>
 
             <div class="dataset-information">
 
-                <span class="dataset-label">
-                    DATASET
-                </span>
+                <span class="dataset-label">DATASET</span>
 
-                <span id="datasetName">
-                    All_Diets.csv
-                </span>
+                <span id="datasetName">All_Diets.csv</span>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             API DATA INTERACTION
+        ====================================== -->
+
+        <section class="api-actions-section">
+
+            <div class="section-heading">
+                <p class="eyebrow">DATA SERVICES</p>
+                <h3>API Data Interaction</h3>
+                <p>Access nutritional insights, recipes and clustering services.</p>
+            </div>
+
+            <div class="api-actions">
+
+                <button id="getInsightsButton" class="action-button">
+                    Get Nutritional Insights
+                </button>
+
+                <button id="getRecipesButton" class="action-button action-button-green">
+                    Get Recipes
+                </button>
+
+                <button id="getClustersButton" class="action-button action-button-purple">
+                    Get Clusters
+                </button>
 
             </div>
 
@@ -388,6 +428,24 @@
             </div>
 
 
+            <div class="recipe-toolbar">
+
+                <div id="recipeResultsInfo" class="recipe-results-info">
+                    Loading recipes...
+                </div>
+
+                <div class="filter-control page-size-control">
+                    <label for="recipePageSize">Recipes per page</label>
+                    <select id="recipePageSize">
+                        <option value="5">5</option>
+                        <option value="10" selected>10</option>
+                        <option value="20">20</option>
+                        <option value="50">50</option>
+                    </select>
+                </div>
+
+            </div>
+
             <div class="table-wrapper">
 
                 <table>
@@ -428,6 +486,26 @@
                     </tbody>
 
                 </table>
+
+            </div>
+
+            <div class="pagination-container">
+
+                <button id="previousPageButton"
+                        class="pagination-button"
+                        disabled>
+                    Previous
+                </button>
+
+                <div id="pageNumbers" class="page-numbers">
+                    <button class="pagination-button active" disabled>1</button>
+                </div>
+
+                <button id="nextPageButton"
+                        class="pagination-button"
+                        disabled>
+                    Next
+                </button>
 
             </div>
 

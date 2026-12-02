@@ -31,6 +31,10 @@ let macroChart = null;
 let distributionChart = null;
 let scatterChart = null;
 
+// Recipe explorer pagination state.
+let recipeCurrentPage = 1;
+let recipeTotalPages = 0;
+
 
 /* =========================================
    3. DOM ELEMENT REFERENCES
@@ -78,7 +82,37 @@ const elements = {
         document.getElementById("errorMessage"),
 
     recipeTableBody:
-        document.getElementById("recipeTableBody")
+        document.getElementById("recipeTableBody"),
+
+    recipeSearch:
+        document.getElementById("recipeSearch"),
+
+    recipeSearchButton:
+        document.getElementById("recipeSearchButton"),
+
+    recipeResultsInfo:
+        document.getElementById("recipeResultsInfo"),
+
+    recipePageSize:
+        document.getElementById("recipePageSize"),
+
+    previousPageButton:
+        document.getElementById("previousPageButton"),
+
+    nextPageButton:
+        document.getElementById("nextPageButton"),
+
+    pageNumbers:
+        document.getElementById("pageNumbers"),
+
+    getInsightsButton:
+        document.getElementById("getInsightsButton"),
+
+    getRecipesButton:
+        document.getElementById("getRecipesButton"),
+
+    getClustersButton:
+        document.getElementById("getClustersButton")
 
 };
 
@@ -113,6 +147,88 @@ document.addEventListener("DOMContentLoaded", () => {
     elements.dietFilter.addEventListener(
         "change",
         handleDietFilter
+    );
+
+    elements.recipeSearchButton.addEventListener(
+        "click",
+        () => {
+            recipeCurrentPage = 1;
+            renderRecipeTable();
+        }
+    );
+
+    elements.recipeSearch.addEventListener(
+        "keydown",
+        event => {
+            if (event.key === "Enter") {
+                recipeCurrentPage = 1;
+                renderRecipeTable();
+            }
+        }
+    );
+
+    elements.recipePageSize.addEventListener(
+        "change",
+        () => {
+            recipeCurrentPage = 1;
+            renderRecipeTable();
+        }
+    );
+
+    elements.previousPageButton.addEventListener(
+        "click",
+        () => {
+            if (recipeCurrentPage > 1) {
+                recipeCurrentPage--;
+                renderRecipeTable();
+            }
+        }
+    );
+
+    elements.nextPageButton.addEventListener(
+        "click",
+        () => {
+            if (recipeCurrentPage < recipeTotalPages) {
+                recipeCurrentPage++;
+                renderRecipeTable();
+            }
+        }
+    );
+
+    elements.pageNumbers.addEventListener(
+        "click",
+        event => {
+            const button = event.target.closest("[data-page]");
+
+            if (!button) {
+                return;
+            }
+
+            recipeCurrentPage = Number(button.dataset.page);
+            renderRecipeTable();
+        }
+    );
+
+    elements.getInsightsButton.addEventListener(
+        "click",
+        loadDashboardData
+    );
+
+    elements.getRecipesButton.addEventListener(
+        "click",
+        () => {
+            recipeCurrentPage = 1;
+            renderRecipeTable();
+        }
+    );
+
+    elements.getClustersButton.addEventListener(
+        "click",
+        () => {
+            showError(
+                "The clustering API endpoint has not been implemented yet."
+            );
+        }
     );
 
     // Load the initial nutritional data.
@@ -544,8 +660,9 @@ function handleDietFilter() {
 
     renderCharts();
 
-    // Refresh recipe information.
+    // Refresh recipe information from the API.
 
+    recipeCurrentPage = 1;
     renderRecipeTable();
 
 }
@@ -1030,77 +1147,209 @@ function renderScatterChart(recipes) {
    17. RECIPE TABLE
 ========================================= */
 
-function renderRecipeTable() {
+async function renderRecipeTable() {
 
-    const { recipes } =
-        getFilteredData();
+    const search = elements.recipeSearch.value.trim();
+    const diet = elements.dietFilter.value;
+    const pageSize = Number(elements.recipePageSize.value);
 
-    const sortedRecipes = [...recipes].sort(
-        (a, b) => b.protein_g - a.protein_g
-    );
+    elements.getRecipesButton.disabled = true;
+    elements.recipeSearchButton.disabled = true;
 
-    if (sortedRecipes.length === 0) {
+    elements.recipeTableBody.innerHTML = `
+        <tr>
+            <td colspan="6" class="empty-table">
+                Loading recipes...
+            </td>
+        </tr>
+    `;
+
+    try {
+
+        const recipesUrl = CONFIG.API_URL.replace(
+            /\/insights\/?$/,
+            "/recipes"
+        );
+
+        if (recipesUrl === CONFIG.API_URL) {
+            throw new Error(
+                "Could not determine the recipes API URL from the configuration."
+            );
+        }
+
+        const params = new URLSearchParams({
+            page: String(recipeCurrentPage),
+            page_size: String(pageSize)
+        });
+
+        if (diet && diet !== "all") {
+            params.set("diet_type", diet);
+        }
+
+        if (search) {
+            params.set("search", search);
+        }
+
+        const controller = new AbortController();
+
+        const timeout = setTimeout(
+            () => controller.abort(),
+            CONFIG.REQUEST_TIMEOUT || 30000
+        );
+
+        let response;
+
+        try {
+            response = await fetch(
+                `${recipesUrl}?${params.toString()}`,
+                {
+                    method: "GET",
+                    headers: {
+                        "Accept": "application/json"
+                    },
+                    signal: controller.signal
+                }
+            );
+        } finally {
+            clearTimeout(timeout);
+        }
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.error ||
+                `Recipes API returned HTTP ${response.status}.`
+            );
+        }
+
+        if (!Array.isArray(data.items) || !data.pagination) {
+            throw new Error(
+                "The recipes API returned an unexpected response."
+            );
+        }
+
+        recipeCurrentPage = data.pagination.page;
+        recipeTotalPages = data.pagination.total_pages;
+
+        renderRecipeRows(data.items);
+        renderRecipePagination(data.pagination);
+
+        hideError();
+
+    } catch (error) {
+
+        console.error("Recipe loading failed:", error);
 
         elements.recipeTableBody.innerHTML = `
-
             <tr>
-
                 <td colspan="6" class="empty-table">
-
-                    No recipes available for this diet type.
-
+                    Unable to load recipes.
                 </td>
-
             </tr>
-
         `;
 
-        return;
+        elements.recipeResultsInfo.textContent =
+            "Recipe data could not be loaded.";
+
+        elements.pageNumbers.innerHTML = "";
+        elements.previousPageButton.disabled = true;
+        elements.nextPageButton.disabled = true;
+
+        showError(
+            error.name === "AbortError"
+                ? "Recipe request timed out. Please try again."
+                : error.message
+        );
+
+    } finally {
+
+        elements.getRecipesButton.disabled = false;
+        elements.recipeSearchButton.disabled = false;
 
     }
-
-    elements.recipeTableBody.innerHTML =
-        sortedRecipes.map(recipe => {
-
-            return `
-
-                <tr>
-
-                    <td>
-                        ${escapeHTML(recipe.recipe_name)}
-                    </td>
-
-                    <td>
-                        ${escapeHTML(
-                            formatDietName(recipe.diet_type)
-                        )}
-                    </td>
-
-                    <td>
-                        ${escapeHTML(recipe.cuisine_type || "Unknown")}
-                    </td>
-
-                    <td>
-                        ${formatNumber(recipe.protein_g)}
-                    </td>
-
-                    <td>
-                        ${formatNumber(recipe.carbs_g)}
-                    </td>
-
-                    <td>
-                        ${formatNumber(recipe.fat_g)}
-                    </td>
-
-                </tr>
-
-            `;
-
-        }).join("");
 
 }
 
 
+function renderRecipeRows(recipes) {
+
+    if (recipes.length === 0) {
+
+        elements.recipeTableBody.innerHTML = `
+            <tr>
+                <td colspan="6" class="empty-table">
+                    No recipes match your search or selected diet.
+                </td>
+            </tr>
+        `;
+
+        return;
+    }
+
+    elements.recipeTableBody.innerHTML = recipes.map(recipe => `
+
+        <tr>
+            <td>${escapeHTML(recipe.recipe_name || "Unnamed recipe")}</td>
+
+            <td>${escapeHTML(formatDietName(recipe.diet_type))}</td>
+
+            <td>${escapeHTML(recipe.cuisine_type || "Unknown")}</td>
+
+            <td>${formatNumber(recipe.protein_g)}</td>
+
+            <td>${formatNumber(recipe.carbs_g)}</td>
+
+            <td>${formatNumber(recipe.fat_g)}</td>
+        </tr>
+
+    `).join("");
+
+}
+
+
+function renderRecipePagination(pagination) {
+
+    const total = pagination.total_count;
+    const page = pagination.page;
+    const pageSize = pagination.page_size;
+    const totalPages = pagination.total_pages;
+
+    const firstItem = total === 0
+        ? 0
+        : ((page - 1) * pageSize) + 1;
+
+    const lastItem = Math.min(page * pageSize, total);
+
+    elements.recipeResultsInfo.textContent =
+        `Showing ${firstItem}–${lastItem} of ${total.toLocaleString()} recipes`;
+
+    elements.previousPageButton.disabled = page <= 1;
+    elements.nextPageButton.disabled =
+        totalPages === 0 || page >= totalPages;
+
+    const startPage = Math.max(1, page - 2);
+    const endPage = Math.min(totalPages, startPage + 4);
+
+    let buttons = "";
+
+    for (let number = startPage; number <= endPage; number++) {
+
+        buttons += `
+            <button
+                type="button"
+                class="pagination-button ${number === page ? "active" : ""}"
+                data-page="${number}"
+                ${number === page ? 'aria-current="page"' : ""}
+            >
+                ${number}
+            </button>
+        `;
+    }
+
+    elements.pageNumbers.innerHTML = buttons;
+
+}
 /* =========================================
    18. FORMAT DIET NAMES
 ========================================= */
