@@ -31,6 +31,11 @@ let macroChart = null;
 let distributionChart = null;
 let scatterChart = null;
 
+// Recipe explorer pagination state.
+let recipeCurrentPage = 1;
+let recipeTotalPages = 0;
+let dashboardInitialized = false;
+
 
 /* =========================================
    3. DOM ELEMENT REFERENCES
@@ -78,7 +83,37 @@ const elements = {
         document.getElementById("errorMessage"),
 
     recipeTableBody:
-        document.getElementById("recipeTableBody")
+        document.getElementById("recipeTableBody"),
+
+    recipeSearch:
+        document.getElementById("recipeSearch"),
+
+    recipeSearchButton:
+        document.getElementById("recipeSearchButton"),
+
+    recipeResultsInfo:
+        document.getElementById("recipeResultsInfo"),
+
+    recipePageSize:
+        document.getElementById("recipePageSize"),
+
+    previousPageButton:
+        document.getElementById("previousPageButton"),
+
+    nextPageButton:
+        document.getElementById("nextPageButton"),
+
+    pageNumbers:
+        document.getElementById("pageNumbers"),
+
+    getInsightsButton:
+        document.getElementById("getInsightsButton"),
+
+    getRecipesButton:
+        document.getElementById("getRecipesButton"),
+
+    getClustersButton:
+        document.getElementById("getClustersButton")
 
 };
 
@@ -115,9 +150,101 @@ document.addEventListener("DOMContentLoaded", () => {
         handleDietFilter
     );
 
-    // Load the initial nutritional data.
+    elements.recipeSearchButton.addEventListener(
+        "click",
+        () => {
+            recipeCurrentPage = 1;
+            renderRecipeTable();
+        }
+    );
 
-    loadDashboardData();
+    elements.recipeSearch.addEventListener(
+        "keydown",
+        event => {
+            if (event.key === "Enter") {
+                recipeCurrentPage = 1;
+                renderRecipeTable();
+            }
+        }
+    );
+
+    elements.recipePageSize.addEventListener(
+        "change",
+        () => {
+            recipeCurrentPage = 1;
+            renderRecipeTable();
+        }
+    );
+
+    elements.previousPageButton.addEventListener(
+        "click",
+        () => {
+            if (recipeCurrentPage > 1) {
+                recipeCurrentPage--;
+                renderRecipeTable();
+            }
+        }
+    );
+
+    elements.nextPageButton.addEventListener(
+        "click",
+        () => {
+            if (recipeCurrentPage < recipeTotalPages) {
+                recipeCurrentPage++;
+                renderRecipeTable();
+            }
+        }
+    );
+
+    elements.pageNumbers.addEventListener(
+        "click",
+        event => {
+            const button = event.target.closest("[data-page]");
+
+            if (!button) {
+                return;
+            }
+
+            recipeCurrentPage = Number(button.dataset.page);
+            renderRecipeTable();
+        }
+    );
+
+    elements.getInsightsButton.addEventListener(
+        "click",
+        loadDashboardData
+    );
+
+    elements.getRecipesButton.addEventListener(
+        "click",
+        () => {
+            recipeCurrentPage = 1;
+            renderRecipeTable();
+        }
+    );
+
+    elements.getClustersButton.addEventListener(
+        "click",
+        loadClusters
+    );
+
+    // Wait for Supabase authentication before loading dashboard data.
+
+    window.addEventListener("nutriscope:authenticated", async () => {
+        if (dashboardInitialized) return;
+
+        dashboardInitialized = true;
+
+        await loadDashboardData();
+        await renderRecipeTable();
+    });
+
+    window.addEventListener("nutriscope:signedout", () => {
+        dashboardInitialized = false;
+        dashboardData = null;
+        recipeCurrentPage = 1;
+        recipeTotalPages = 0;
+    });
 
 });
 
@@ -258,6 +385,28 @@ async function fetchDemoData() {
 
 
 /* =========================================
+   AUTHENTICATED API SESSION
+========================================= */
+
+async function getSupabaseAccessToken() {
+    if (!window.supabaseClient) {
+        throw new Error("Supabase authentication is not initialized.");
+    }
+
+    const { data, error } =
+        await window.supabaseClient.auth.getSession();
+
+    if (error) throw error;
+
+    if (!data.session?.access_token) {
+        throw new Error("Your session has expired. Please sign in again.");
+    }
+
+    return data.session.access_token;
+}
+
+
+/* =========================================
    7. LOAD DATA FROM AZURE FUNCTION
 ========================================= */
 
@@ -286,7 +435,8 @@ async function fetchAzureData() {
                 method: "GET",
 
                 headers: {
-                    "Accept": "application/json"
+                    "Accept": "application/json",
+                    "Authorization": `Bearer ${await getSupabaseAccessToken()}`
                 },
 
                 signal: controller.signal
@@ -356,7 +506,9 @@ function validateDashboardData(data) {
 
         "highest_protein_diet",
 
-        "most_common_cuisine_by_diet"
+        "most_common_cuisine_by_diet",
+
+        "nutrient_correlation"
 
     ];
 
@@ -380,7 +532,21 @@ function validateDashboardData(data) {
 
         !Array.isArray(data.recipe_counts_by_diet) ||
 
-        !Array.isArray(data.top_protein_recipes)
+        !Array.isArray(data.top_protein_recipes) ||
+
+        !Array.isArray(data.nutrient_correlation.labels) ||
+
+        !Array.isArray(data.nutrient_correlation.matrix) ||
+
+        data.nutrient_correlation.matrix.length !==
+            data.nutrient_correlation.labels.length ||
+
+        data.nutrient_correlation.matrix.some(
+            row =>
+                !Array.isArray(row) ||
+                row.length !== data.nutrient_correlation.labels.length ||
+                row.some(value => !Number.isFinite(value))
+        )
 
     ) {
 
@@ -544,8 +710,9 @@ function handleDietFilter() {
 
     renderCharts();
 
-    // Refresh recipe information.
+    // Refresh recipe information from the API.
 
+    recipeCurrentPage = 1;
     renderRecipeTable();
 
 }
@@ -610,6 +777,90 @@ function renderCharts() {
         filtered.recipes
     );
 
+    renderNutrientHeatmap();
+
+}
+
+
+/* =========================================
+   NUTRIENT CORRELATION HEATMAP
+========================================= */
+
+function renderNutrientHeatmap() {
+
+    const container = document.getElementById("heatmap");
+    const correlation = dashboardData?.nutrient_correlation;
+
+    if (!container || !correlation) {
+        return;
+    }
+
+    container.replaceChildren();
+
+    const table = document.createElement("table");
+    table.className = "heatmap-table";
+
+    const header = document.createElement("thead");
+    const headerRow = document.createElement("tr");
+
+    const corner = document.createElement("th");
+    corner.textContent = "Nutrient";
+    headerRow.appendChild(corner);
+
+    correlation.labels.forEach(label => {
+        const th = document.createElement("th");
+        th.textContent = label;
+        headerRow.appendChild(th);
+    });
+
+    header.appendChild(headerRow);
+    table.appendChild(header);
+
+    const body = document.createElement("tbody");
+
+    correlation.matrix.forEach((row, rowIndex) => {
+        const tr = document.createElement("tr");
+
+        const labelCell = document.createElement("th");
+        labelCell.scope = "row";
+        labelCell.textContent = correlation.labels[rowIndex];
+        tr.appendChild(labelCell);
+
+        row.forEach(value => {
+            const cell = document.createElement("td");
+            const strength = Math.abs(value);
+            const intensity = Math.round(15 + strength * 65);
+
+            cell.textContent = value.toFixed(2);
+            cell.style.backgroundColor = value >= 0
+                ? `rgba(22, 163, 74, ${intensity / 100})`
+                : `rgba(220, 38, 38, ${intensity / 100})`;
+
+            cell.style.color = strength >= 0.55
+                ? "#ffffff"
+                : "var(--text-primary)";
+
+            cell.title =
+                `${correlation.labels[rowIndex]} and ` +
+                `${correlation.labels[correlation.matrix[rowIndex].indexOf(value)]}: ` +
+                `${value.toFixed(4)}`;
+
+            tr.appendChild(cell);
+        });
+
+        body.appendChild(tr);
+    });
+
+    table.appendChild(body);
+    container.appendChild(table);
+
+    const legend = document.createElement("p");
+    legend.className = "heatmap-legend";
+    legend.textContent =
+        "Green: positive correlation · Red: negative correlation · " +
+        "Stronger color: stronger correlation.";
+
+    container.appendChild(legend);
 }
 
 
@@ -1030,77 +1281,322 @@ function renderScatterChart(recipes) {
    17. RECIPE TABLE
 ========================================= */
 
-function renderRecipeTable() {
+async function loadClusters() {
+    const button = elements.getClustersButton;
+    const results = document.getElementById("clusterResults");
+    const section = document.getElementById("clusterResultsSection");
 
-    const { recipes } =
-        getFilteredData();
-
-    const sortedRecipes = [...recipes].sort(
-        (a, b) => b.protein_g - a.protein_g
-    );
-
-    if (sortedRecipes.length === 0) {
-
-        elements.recipeTableBody.innerHTML = `
-
-            <tr>
-
-                <td colspan="6" class="empty-table">
-
-                    No recipes available for this diet type.
-
-                </td>
-
-            </tr>
-
-        `;
-
+    if (!CONFIG.API_URL || !results) {
+        showError("Clustering is not configured correctly.");
         return;
-
     }
 
-    elements.recipeTableBody.innerHTML =
-        sortedRecipes.map(recipe => {
+    const clustersUrl = CONFIG.API_URL.replace(/\/insights\/?$/, "/clusters");
 
-            return `
+    if (clustersUrl === CONFIG.API_URL) {
+        showError("Could not determine the clustering API endpoint.");
+        return;
+    }
 
-                <tr>
+    button.disabled = true;
+    button.textContent = "Loading Clusters...";
+    hideError();
+    section.hidden = false;
+    results.hidden = false;
+    results.textContent = "Calculating recipe clusters...";
 
-                    <td>
-                        ${escapeHTML(recipe.recipe_name)}
-                    </td>
+    try {
+        const response = await fetch(clustersUrl, {
+            method: "GET",
+            headers: {
+                "Accept": "application/json",
+                "Authorization": `Bearer ${await getSupabaseAccessToken()}`
+            }
+        });
 
-                    <td>
-                        ${escapeHTML(
-                            formatDietName(recipe.diet_type)
-                        )}
-                    </td>
+        const data = await response.json();
 
-                    <td>
-                        ${escapeHTML(recipe.cuisine_type || "Unknown")}
-                    </td>
+        if (!response.ok) {
+            throw new Error(data.error || `Clustering API returned HTTP ${response.status}.`);
+        }
 
-                    <td>
-                        ${formatNumber(recipe.protein_g)}
-                    </td>
+        results.replaceChildren();
 
-                    <td>
-                        ${formatNumber(recipe.carbs_g)}
-                    </td>
+        const overview = document.createElement("p");
+        overview.className = "cluster-overview";
+        overview.textContent =
+            `${data.total_recipes} recipes grouped into ${data.cluster_count} clusters using ${data.algorithm}.`;
+        results.appendChild(overview);
 
-                    <td>
-                        ${formatNumber(recipe.fat_g)}
-                    </td>
+        const cards = document.createElement("div");
+        cards.className = "cluster-cards";
 
-                </tr>
+        data.clusters.forEach((cluster) => {
+            const card = document.createElement("article");
+            card.className = "cluster-card";
 
-            `;
+            const heading = document.createElement("h4");
+            heading.textContent = `Cluster ${cluster.cluster_id}`;
+            card.appendChild(heading);
 
-        }).join("");
+            const count = document.createElement("p");
+            count.className = "cluster-count";
+            count.textContent = `${cluster.recipe_count} recipes`;
+            card.appendChild(count);
+
+            const macros = document.createElement("p");
+            macros.className = "cluster-macros";
+            macros.textContent =
+                `Protein: ${cluster.average_macros.protein_g} g · ` +
+                `Carbs: ${cluster.average_macros.carbs_g} g · ` +
+                `Fat: ${cluster.average_macros.fat_g} g`;
+            card.appendChild(macros);
+
+            const sampleHeading = document.createElement("p");
+            sampleHeading.className = "cluster-sample-heading";
+            sampleHeading.textContent = "Sample recipes";
+            card.appendChild(sampleHeading);
+
+            const list = document.createElement("ul");
+
+            cluster.sample_recipes.forEach((recipe) => {
+                const item = document.createElement("li");
+                item.textContent = `${recipe.recipe_name} (${recipe.diet_type})`;
+                list.appendChild(item);
+            });
+
+            if (cluster.sample_recipes.length === 0) {
+                const item = document.createElement("li");
+                item.textContent = "No sample recipes available.";
+                list.appendChild(item);
+            }
+
+            card.appendChild(list);
+            cards.appendChild(card);
+        });
+
+        results.appendChild(cards);
+
+        const excluded = document.createElement("p");
+        excluded.className = "cluster-footnote";
+        excluded.textContent =
+            `${data.excluded_records} records excluded due to missing or invalid macronutrient values.`;
+        results.appendChild(excluded);
+
+    } catch (error) {
+        results.hidden = true;
+        showError(error.message || "Unable to load recipe clusters.");
+    } finally {
+        button.disabled = false;
+        button.textContent = "Get Clusters";
+    }
+}
+
+
+async function renderRecipeTable() {
+
+    const search = elements.recipeSearch.value.trim();
+    const diet = elements.dietFilter.value;
+    const pageSize = Number(elements.recipePageSize.value);
+
+    elements.getRecipesButton.disabled = true;
+    elements.recipeSearchButton.disabled = true;
+
+    elements.recipeTableBody.innerHTML = `
+        <tr>
+            <td colspan="6" class="empty-table">
+                Loading recipes...
+            </td>
+        </tr>
+    `;
+
+    try {
+
+        const recipesUrl = CONFIG.API_URL.replace(
+            /\/insights\/?$/,
+            "/recipes"
+        );
+
+        if (recipesUrl === CONFIG.API_URL) {
+            throw new Error(
+                "Could not determine the recipes API URL from the configuration."
+            );
+        }
+
+        const params = new URLSearchParams({
+            page: String(recipeCurrentPage),
+            page_size: String(pageSize)
+        });
+
+        if (diet && diet !== "all") {
+            params.set("diet_type", diet);
+        }
+
+        if (search) {
+            params.set("search", search);
+        }
+
+        const controller = new AbortController();
+
+        const timeout = setTimeout(
+            () => controller.abort(),
+            CONFIG.REQUEST_TIMEOUT || 30000
+        );
+
+        let response;
+
+        try {
+            response = await fetch(
+                `${recipesUrl}?${params.toString()}`,
+                {
+                    method: "GET",
+                    headers: {
+                        "Accept": "application/json",
+                        "Authorization": `Bearer ${await getSupabaseAccessToken()}`
+                    },
+                    signal: controller.signal
+                }
+            );
+        } finally {
+            clearTimeout(timeout);
+        }
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.error ||
+                `Recipes API returned HTTP ${response.status}.`
+            );
+        }
+
+        if (!Array.isArray(data.items) || !data.pagination) {
+            throw new Error(
+                "The recipes API returned an unexpected response."
+            );
+        }
+
+        recipeCurrentPage = data.pagination.page;
+        recipeTotalPages = data.pagination.total_pages;
+
+        renderRecipeRows(data.items);
+        renderRecipePagination(data.pagination);
+
+        hideError();
+
+    } catch (error) {
+
+        console.error("Recipe loading failed:", error);
+
+        elements.recipeTableBody.innerHTML = `
+            <tr>
+                <td colspan="6" class="empty-table">
+                    Unable to load recipes.
+                </td>
+            </tr>
+        `;
+
+        elements.recipeResultsInfo.textContent =
+            "Recipe data could not be loaded.";
+
+        elements.pageNumbers.innerHTML = "";
+        elements.previousPageButton.disabled = true;
+        elements.nextPageButton.disabled = true;
+
+        showError(
+            error.name === "AbortError"
+                ? "Recipe request timed out. Please try again."
+                : error.message
+        );
+
+    } finally {
+
+        elements.getRecipesButton.disabled = false;
+        elements.recipeSearchButton.disabled = false;
+
+    }
 
 }
 
 
+function renderRecipeRows(recipes) {
+
+    if (recipes.length === 0) {
+
+        elements.recipeTableBody.innerHTML = `
+            <tr>
+                <td colspan="6" class="empty-table">
+                    No recipes match your search or selected diet.
+                </td>
+            </tr>
+        `;
+
+        return;
+    }
+
+    elements.recipeTableBody.innerHTML = recipes.map(recipe => `
+
+        <tr>
+            <td>${escapeHTML(recipe.recipe_name || "Unnamed recipe")}</td>
+
+            <td>${escapeHTML(formatDietName(recipe.diet_type))}</td>
+
+            <td>${escapeHTML(recipe.cuisine_type || "Unknown")}</td>
+
+            <td>${formatNumber(recipe.protein_g)}</td>
+
+            <td>${formatNumber(recipe.carbs_g)}</td>
+
+            <td>${formatNumber(recipe.fat_g)}</td>
+        </tr>
+
+    `).join("");
+
+}
+
+
+function renderRecipePagination(pagination) {
+
+    const total = pagination.total_count;
+    const page = pagination.page;
+    const pageSize = pagination.page_size;
+    const totalPages = pagination.total_pages;
+
+    const firstItem = total === 0
+        ? 0
+        : ((page - 1) * pageSize) + 1;
+
+    const lastItem = Math.min(page * pageSize, total);
+
+    elements.recipeResultsInfo.textContent =
+        `Showing ${firstItem}–${lastItem} of ${total.toLocaleString()} recipes`;
+
+    elements.previousPageButton.disabled = page <= 1;
+    elements.nextPageButton.disabled =
+        totalPages === 0 || page >= totalPages;
+
+    const startPage = Math.max(1, page - 2);
+    const endPage = Math.min(totalPages, startPage + 4);
+
+    let buttons = "";
+
+    for (let number = startPage; number <= endPage; number++) {
+
+        buttons += `
+            <button
+                type="button"
+                class="pagination-button ${number === page ? "active" : ""}"
+                data-page="${number}"
+                ${number === page ? 'aria-current="page"' : ""}
+            >
+                ${number}
+            </button>
+        `;
+    }
+
+    elements.pageNumbers.innerHTML = buttons;
+
+}
 /* =========================================
    18. FORMAT DIET NAMES
 ========================================= */

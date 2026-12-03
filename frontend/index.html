@@ -21,15 +21,107 @@
         defer>
     </script>
 
+    <!-- Supabase JavaScript client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+
     <!-- Application configuration -->
     <script src="config.js" defer></script>
+
+    <!-- Authentication functionality -->
+    <script src="auth.js" defer></script>
 
     <!-- Dashboard functionality -->
     <script src="app.js" defer></script>
 
 </head>
 
-<body>
+<body>\n
+    <!-- =====================================
+         SUPABASE AUTHENTICATION
+    ====================================== -->
+
+    <section id="authView" class="auth-container">
+
+        <div class="auth-card">
+
+            <div class="auth-brand">
+                <div class="brand-icon">N</div>
+                <h1>NutriScope</h1>
+                <p>Nutritional Insights Platform</p>
+            </div>
+
+            <h2 id="authHeading">Welcome Back</h2>
+            <p class="auth-description" id="authDescription">
+                Sign in to access your nutritional insights dashboard.
+            </p>
+
+            <form id="authForm">
+
+                <div id="fullNameGroup" hidden>
+                    <label for="authFullName">Full name</label>
+                    <input id="authFullName" type="text"
+                           autocomplete="name">
+                </div>
+
+                <label for="authEmail">Email address</label>
+                <input id="authEmail" type="email"
+                       autocomplete="email" required>
+
+                <label for="authPassword">Password</label>
+                <input id="authPassword" type="password"
+                       autocomplete="current-password"
+                       minlength="8" required>
+
+                <button id="authSubmit" type="submit"
+                        class="auth-primary-button">
+                    Sign In
+                </button>
+
+            </form>
+
+            <p id="authMessage" class="auth-message"
+               role="status" aria-live="polite"></p>
+
+            <div id="mfaLoginChallenge" hidden>
+                <h3>Two-Factor Verification</h3>
+                <p>Enter the six-digit code from your authenticator app.</p>
+
+                <label for="mfaLoginCode">Authenticator code</label>
+                <input id="mfaLoginCode" type="text"
+                       inputmode="numeric"
+                       autocomplete="one-time-code"
+                       maxlength="6"
+                       pattern="[0-9]{6}"
+                       placeholder="000000">
+
+                <button id="mfaLoginVerify" type="button"
+                        class="auth-primary-button">
+                    Verify and Continue
+                </button>
+            </div>
+
+            <button id="toggleAuthMode" class="auth-text-button"
+                    type="button">
+                Don't have an account? Register
+            </button>
+
+            <div id="authDivider" class="auth-divider"><span>OR</span></div>
+
+            <button id="googleLogin" class="oauth-button"
+                    type="button">
+                Continue with Google
+            </button>
+
+            <button id="githubLogin" class="oauth-button"
+                    type="button">
+                Continue with GitHub
+            </button>
+
+        </div>
+
+    </section>
+
+
 
     <!-- =====================================
          HEADER
@@ -53,7 +145,16 @@
 
             </div>
 
-            <div class="header-actions">
+            <div class="header-actions">\n
+                <span id="signedInUser" class="signed-in-user"
+                      hidden></span>
+
+                <button id="logoutButton" class="logout-button"
+                        type="button" hidden>
+                    Sign Out
+                </button>
+
+
 
                 <span id="connectionStatus"
                       class="status-badge">
@@ -195,36 +296,76 @@
 
 
         <!-- =====================================
-             FILTER CONTROLS
+             FILTERS AND DATA INTERACTION
         ====================================== -->
 
-        <section class="controls-panel">
+        <section class="controls-panel controls-panel-expanded">
+
+            <div class="filter-control search-control">
+
+                <label for="recipeSearch">Search Recipes</label>
+
+                <div class="search-input-group">
+                    <input
+                        type="search"
+                        id="recipeSearch"
+                        placeholder="Search recipes or cuisine..."
+                        maxlength="100"
+                    >
+
+                    <button id="recipeSearchButton" class="action-button">
+                        Search
+                    </button>
+                </div>
+
+            </div>
 
             <div class="filter-control">
 
-                <label for="dietFilter">
-                    Filter by Diet Type
-                </label>
+                <label for="dietFilter">Filter by Diet Type</label>
 
                 <select id="dietFilter">
-
-                    <option value="all">
-                        All Diet Types
-                    </option>
-
+                    <option value="all">All Diet Types</option>
                 </select>
 
             </div>
 
             <div class="dataset-information">
 
-                <span class="dataset-label">
-                    DATASET
-                </span>
+                <span class="dataset-label">DATASET</span>
 
-                <span id="datasetName">
-                    All_Diets.csv
-                </span>
+                <span id="datasetName">All_Diets.csv</span>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             API DATA INTERACTION
+        ====================================== -->
+
+        <section class="api-actions-section">
+
+            <div class="section-heading">
+                <p class="eyebrow">DATA SERVICES</p>
+                <h3>API Data Interaction</h3>
+                <p>Access nutritional insights, recipes and clustering services.</p>
+            </div>
+
+            <div class="api-actions">
+
+                <button id="getInsightsButton" class="action-button">
+                    Get Nutritional Insights
+                </button>
+
+                <button id="getRecipesButton" class="action-button action-button-green">
+                    Get Recipes
+                </button>
+
+                <button id="getClustersButton" class="action-button action-button-purple">
+                    Get Clusters
+                </button>
 
             </div>
 
@@ -361,6 +502,32 @@
 
         </section>
 
+        <!-- NUTRIENT CORRELATION HEATMAP -->
+        <section class="chart-section heatmap-section">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">NUTRIENT RELATIONSHIPS</p>
+                    <h3>Macronutrient Correlation Heatmap</h3>
+                    <p>Explore correlations between protein, carbohydrates, and fat.</p>
+                </div>
+            </div>
+
+            <div id="heatmap" class="heatmap-container"
+                 aria-label="Macronutrient correlation heatmap"
+                 role="img"></div>
+        </section>
+
+        <!-- RECIPE CLUSTER RESULTS -->
+        <section id="clusterResultsSection" class="cluster-results-section" hidden>
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">MACHINE LEARNING</p>
+                    <h3>Recipe Clusters</h3>
+                    <p>Recipes grouped by protein, carbohydrates, and fat.</p>
+                </div>
+            </div>
+            <div id="clusterResults" aria-live="polite"></div>
+        </section>
 
         <!-- =====================================
              TOP PROTEIN RECIPES TABLE
@@ -387,6 +554,24 @@
 
             </div>
 
+
+            <div class="recipe-toolbar">
+
+                <div id="recipeResultsInfo" class="recipe-results-info">
+                    Loading recipes...
+                </div>
+
+                <div class="filter-control page-size-control">
+                    <label for="recipePageSize">Recipes per page</label>
+                    <select id="recipePageSize">
+                        <option value="5">5</option>
+                        <option value="10" selected>10</option>
+                        <option value="20">20</option>
+                        <option value="50">50</option>
+                    </select>
+                </div>
+
+            </div>
 
             <div class="table-wrapper">
 
@@ -428,6 +613,26 @@
                     </tbody>
 
                 </table>
+
+            </div>
+
+            <div class="pagination-container">
+
+                <button id="previousPageButton"
+                        class="pagination-button"
+                        disabled>
+                    Previous
+                </button>
+
+                <div id="pageNumbers" class="page-numbers">
+                    <button class="pagination-button active" disabled>1</button>
+                </div>
+
+                <button id="nextPageButton"
+                        class="pagination-button"
+                        disabled>
+                    Next
+                </button>
 
             </div>
 
@@ -480,6 +685,131 @@
 
     </main>
 
+        <!-- =====================================
+             ACCOUNT SECURITY / TWO-FACTOR AUTH
+        ====================================== -->
+
+        <section id="mfaPanel" class="chart-section mfa-panel" hidden>
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">ACCOUNT SECURITY</p>
+                    <h3>Two-Factor Authentication</h3>
+                    <p>Protect your NutriScope account using an authenticator app.</p>
+                </div>
+            </div>
+
+            <p id="mfaStatus" role="status" aria-live="polite">
+                Checking your account security...
+            </p>
+
+            <button id="mfaEnrollButton" type="button">
+                Enable Two-Factor Authentication
+            </button>
+
+            <div id="mfaSetup" hidden>
+                <p>1. Scan this QR code using your authenticator app.</p>
+                <img id="mfaQrCode" alt="Authenticator setup QR code">
+
+                <p>If you cannot scan the code, enter this setup key manually:</p>
+                <code id="mfaSecret"></code>
+
+                <p>2. Enter the six-digit code from your authenticator app.</p>
+                <label for="mfaCode">Verification code</label>
+                <input id="mfaCode" type="text" inputmode="numeric"
+                       autocomplete="one-time-code" maxlength="6"
+                       pattern="[0-9]{6}" placeholder="000000">
+
+                <button id="mfaVerifyButton" type="button">
+                    Verify and Enable
+                </button>
+                <button id="mfaCancelButton" type="button">
+                    Cancel
+                </button>
+            </div>
+
+            <button id="mfaDisableButton" type="button" hidden>
+                Disable Two-Factor Authentication
+            </button>
+        </section>
+
+
+    <!-- =====================================
+         SECURITY & COMPLIANCE
+    ====================================== -->
+
+    <section id="securityCompliance" class="chart-section security-panel">
+
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">DATA PROTECTION</p>
+                <h3>Security & Compliance</h3>
+            </div>
+        </div>
+
+        <div class="security-status-card">
+            <h4>Security Status</h4>
+
+            <div class="security-status-row">
+                <span>Encryption</span>
+                <span class="security-status secure">Enabled</span>
+            </div>
+
+            <div class="security-status-row">
+                <span>Access Control</span>
+                <span class="security-status secure">Secure</span>
+            </div>
+
+            <div class="security-status-row">
+                <span>Compliance</span>
+                <span class="security-status unverified">Not Verified</span>
+            </div>
+        </div>
+
+        <p class="security-note">
+            NutriScope uses encrypted cloud storage, authenticated API
+            access, Supabase Row Level Security, multi-factor authentication,
+            and Azure Managed Identity. Formal GDPR compliance has not
+            been independently verified.
+        </p>
+
+    </section>
+
+
+    <!-- =====================================
+         CLOUD RESOURCE CLEANUP
+    ====================================== -->
+
+    <section id="cloudCleanup" class="chart-section cleanup-panel">
+
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">CLOUD OPERATIONS</p>
+                <h3>Cloud Resource Cleanup</h3>
+            </div>
+        </div>
+
+        <div class="cleanup-action-card">
+            <p>
+                Ensure that cloud resources are efficiently managed
+                and cleaned up after deployment. Review your Azure
+                resources and remove those that are no longer required.
+            </p>
+
+            <button
+                id="cleanupResourcesButton"
+                class="cleanup-button"
+                type="button">
+                Clean Up Resources
+            </button>
+
+            <p class="cleanup-disclaimer">
+                Resource deletion requires administrator approval.
+                This dashboard will not automatically delete cloud resources.
+            </p>
+        </div>
+
+    </section>
+
 
     <!-- =====================================
          FOOTER
@@ -498,6 +828,34 @@
         </p>
 
     </footer>
+
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const cleanupButton = document.getElementById("cleanupResourcesButton");
+
+    if (!cleanupButton) return;
+
+    cleanupButton.addEventListener("click", () => {
+        const confirmed = window.confirm(
+            "Cloud Resource Cleanup\\n\\n" +
+            "You should review your Azure resources and costs before cleanup.\\n\\n" +
+            "This dashboard cannot delete Azure resources. " +
+            "No resources will be deleted by this action.\\n\\n" +
+            "Continue to view the cleanup guidance?"
+        );
+
+        if (confirmed) {
+            window.alert(
+                "No Azure resources were deleted.\\n\\n" +
+                "To perform cleanup, sign in to the Azure Portal, review " +
+                "the resources in diet-analysis-rg, and manually delete " +
+                "only resources that are no longer needed."
+            );
+        }
+    });
+});
+</script>
 
 </body>
 
