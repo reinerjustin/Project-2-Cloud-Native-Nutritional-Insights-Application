@@ -6,3 +6,4 @@ local.settings.json
 .git/
 .vscode/
 tests/
+function_app_phase2_backup.py
